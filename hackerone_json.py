@@ -6,7 +6,7 @@ import json
 import time
 import logging
 from datetime import datetime
-
+import random
 
 def setup_logging():
     """设置日志记录"""
@@ -21,17 +21,26 @@ def setup_logging():
     return logging.getLogger(__name__)
 
 
-def create_browser_with_retry(playwright, max_retries=3):
+def create_browser_with_retry(playwright, max_retries=2):
     """创建浏览器实例，带重试机制和反检测配置"""
-    import random
+    
     
     for attempt in range(max_retries):
         try:
             browser = playwright.chromium.launch(
                 headless=True,
                 args=[
-                    "--no-sandbox", 
-                    "--disable-dev-shm-usage"
+                    "--no-sandbox",
+                    "--disable-dev-shm-usage",
+                    
+                    # "--disable-gpu",
+                    # "--disable-software-rasterizer",
+                    # "--disable-breakpad",
+                    # "--disable-crash-reporter",
+                    # "--disable-client-side-phishing-detection",
+                    
+                    # "--disable-extensions"
+
                 ]
             )
             return browser
@@ -49,8 +58,8 @@ def detect_cloudflare_block(page):
         # 检查页面内容是否包含Cloudflare错误指标
         content = page.content()
         if any(indicator in content.lower() for indicator in [
-            'cloudflare', 'ray id', 'error 1020', 'error 1015', 
-            'access denied', 'blocked', 'challenge', 'checking your browser'
+            'cloudflare', 'error 1020', 'error 1015', 
+            'access denied', 'blocked'
         ]):
             return True
     except:
@@ -66,7 +75,7 @@ def wait_with_random_delay(min_seconds=1, max_seconds=5):
     return delay
 
 
-def fetch_hackerone_report(page, url: str, max_retries=2):
+def fetch_hackerone_report(page, url: str, max_retries=1):
     """
     抓取 HackerOne 报告，带重试和错误恢复机制
     返回 (summaries, timeline_items, right_text) 三元组
@@ -84,16 +93,16 @@ def fetch_hackerone_report(page, url: str, max_retries=2):
             logger.debug(f"Waiting {delay:.1f}s before accessing {url}")
             
             # 导航到页面，使用domcontentloaded而不是networkidle
-            page.goto(url, wait_until="domcontentloaded", timeout=90000)
+            page.goto(url, wait_until="domcontentloaded", timeout=300000)
             
-            # 检查是否遇到Cloudflare阻拦
-            if detect_cloudflare_block(page):
-                logger.warning(f"Cloudflare block detected for {url}")
-                raise Exception("Cloudflare blocked access")
+            # # 检查是否遇到Cloudflare阻拦
+            # if detect_cloudflare_block(page):
+            #     logger.warning(f"Cloudflare block detected for {url}")
+            #     raise Exception("Cloudflare blocked access")
             
             # 等待关键元素，增加超时时间
             try:
-                page.wait_for_selector('div.report-card', timeout=45000)
+                page.wait_for_selector('div.report-card', timeout=600000)
             except Exception as e:
                 # 如果report-card未找到，检查页面是否有其他内容
                 title = page.title()
@@ -153,7 +162,7 @@ def fetch_hackerone_report(page, url: str, max_retries=2):
             
             # 如果是Cloudflare相关错误，延长等待时间
             if "cloudflare" in error_msg.lower() or "blocked" in error_msg.lower():
-                if attempt < max_retries - 1:
+                if attempt < max_retries :
                     wait_time = 30 + (attempt * 15)  # 30, 45秒等待
                     logger.info(f"Cloudflare detected, waiting {wait_time}s before retry...")
                     time.sleep(wait_time)
@@ -161,7 +170,7 @@ def fetch_hackerone_report(page, url: str, max_retries=2):
                     raise Exception(f"Blocked by Cloudflare after {max_retries} attempts")
             else:
                 if attempt < max_retries - 1:
-                    wait_time = 5 + (2 ** attempt)  # 5, 7秒等待
+                    wait_time = 3 + (2 ** attempt)  # 5, 7秒等待
                     logger.info(f"Waiting {wait_time}s before retry...")
                     time.sleep(wait_time)
                     
@@ -388,7 +397,9 @@ def process_with_browser_recovery(playwright, csv_data, start_index=0):
     
     try:
         browser = create_browser_with_retry(playwright)
-        page = browser.new_page()
+        # page = browser.new_page()
+        context = browser.new_context()
+        page = context.new_page()
         
         # 设置页面错误处理
         page.on("crash", lambda: logger.error("Page crashed"))
@@ -419,7 +430,7 @@ def process_with_browser_recovery(playwright, csv_data, start_index=0):
                 json_exists = json_path.exists()
                 
                 if md_exists and json_exists:
-                    logger.info(f"⏭️  Skipping {report_id}: both files exist")
+                    # logger.info(f"⏭️  Skipping {report_id}: both files exist")
                     continue
                 
                 if md_exists and not json_exists:
@@ -458,7 +469,9 @@ def process_with_browser_recovery(playwright, csv_data, start_index=0):
                 # 检查页面状态，如果有问题就重新创建
                 if page.is_closed():
                     logger.warning("Page is closed, recreating...")
-                    page = browser.new_page()
+                    # page = browser.new_page()
+                    context = browser.new_context()
+                    page = context.new_page()
                     page.on("crash", lambda: logger.error("Page crashed"))
                     page.on("pageerror", lambda error: logger.error(f"Page error: {error}"))
                 

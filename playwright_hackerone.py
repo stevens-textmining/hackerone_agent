@@ -11,12 +11,23 @@ def fetch_hackerone_report(url: str):
     with sync_playwright() as p:
         browser = p.chromium.launch(
             headless=True,
-            args=["--no-sandbox", "--disable-dev-shm-usage"]
+            args=[
+                "--no-sandbox",
+                "--disable-dev-shm-usage",  # 避免 /dev/shm 容量不足
+                "--disable-gpu",            # 禁用 GPU 加速
+                "--disable-software-rasterizer",
+                "--disable-features=site-per-process",
+                "--disable-extensions",
+                # "--single-process",         # 降低崩溃风险
+            ]
+            
         )
-        page = browser.new_page()
-        page.goto(url, wait_until="networkidle")
-        
-        page.wait_for_selector('div.report-card', timeout=30000)
+        # page = browser.new_page()
+        context = browser.new_context()
+        page = context.new_page()
+        page.goto(url, wait_until="domcontentloaded", timeout=300000)
+
+        page.wait_for_selector('div.report-card', timeout=600000)
 
         # ========= 抽取右侧元数据 =========
         sidebar = page.query_selector(
@@ -92,13 +103,45 @@ def save_markdown(report_id: str, summaries, timeline_items, right_text):
         md_parts.append("NO_TIMELINE_FOUND")
 
     md_text = "\n".join(md_parts)
-    out_path = Path(f"report_{report_id}.md")
+    # out_path = Path(f"report_{report_id}.md")
+    out_path = Path("extracted") / f"report_{report_id}.md"
+
     out_path.write_text(md_text, encoding="utf-8")
     print(f"✅ Saved to {out_path.absolute()}")
 
 
 if __name__ == "__main__":
-    url = "https://hackerone.com/reports/1784310"
-    report_id = url.rstrip("/").split("/")[-1]
-    summaries, timeline_items, right_text = fetch_hackerone_report(url)
-    save_markdown(report_id, summaries, timeline_items, right_text)
+    # url = "https://hackerone.com/reports/2315026"
+    # report_id = url.rstrip("/").split("/")[-1]
+    # summaries, timeline_items, right_text = fetch_hackerone_report(url)
+    # save_markdown(report_id, summaries, timeline_items, right_text)
+    
+    import csv
+
+    extracted_dir = Path("extracted")
+    extracted_dir.mkdir(exist_ok=True)
+
+    # 读取CSV
+    with open("hackerone.csv", newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            title = row.get("title")
+            url_path = row.get("url")
+
+            if not url_path or "reports/" not in url_path:
+                continue
+
+            full_url = f"https://hackerone.com/{url_path}" if url_path.startswith("reports/") else url_path
+            report_id = full_url.rstrip("/").split("/")[-1]
+            md_path = extracted_dir / f"report_{report_id}.md"
+
+            if md_path.exists():
+                # print(f"⏭️  Skipping {report_id} (already exists)")
+                continue
+
+            print(f"🔍 Processing {report_id}: {title}")
+            try:
+                summaries, timeline_items, right_text = fetch_hackerone_report(full_url)
+                save_markdown(report_id, summaries, timeline_items, right_text)
+            except Exception as e:
+                print(f"❌ Failed to process {report_id}: {e}")
