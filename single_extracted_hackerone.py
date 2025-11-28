@@ -111,37 +111,51 @@ def save_markdown(report_id: str, summaries, timeline_items, right_text):
 
 
 if __name__ == "__main__":
+    
+    report_ids = ['1034257', '1065500', '1073565',
+                '1075827', '1113559', '1167608', '1235008', '1286332','1435392', '146278', '1467044']
+
+    for report_id in report_ids:
+        url = f"https://hackerone.com/reports/{report_id}"
+        try:
+            summaries, timeline_items, right_text = fetch_hackerone_report(url)
+            save_markdown(report_id, summaries, timeline_items, right_text)
+            print(f"[✓] Saved report {report_id}")
+        except Exception as e:
+            print(f"[✗] Failed to process {report_id}: {e}")
+        
     # url = "https://hackerone.com/reports/2315026"
     # report_id = url.rstrip("/").split("/")[-1]
     # summaries, timeline_items, right_text = fetch_hackerone_report(url)
     # save_markdown(report_id, summaries, timeline_items, right_text)
     
-    import csv
+    #----------------------------------------------------------------------------------
+    # import csv
 
-    extracted_dir = Path("extracted")
-    extracted_dir.mkdir(exist_ok=True)
+    # extracted_dir = Path("extracted")
+    # extracted_dir.mkdir(exist_ok=True)
 
-    # 读取CSV
-    with open("hackerone.csv", newline="", encoding="utf-8") as f:
-        reader = csv.DictReader(f)
-        for row in reader:
-            title = row.get("title")
-            url_path = row.get("url")
+    # # 读取CSV
+    # with open("hackerone.csv", newline="", encoding="utf-8") as f:
+    #     reader = csv.DictReader(f)
+    #     for row in reader:
+    #         title = row.get("title")
+    #         url_path = row.get("url")
 
-            if not url_path or "reports/" not in url_path:
-                continue
+    #         if not url_path or "reports/" not in url_path:
+    #             continue
 
-            full_url = f"https://hackerone.com/{url_path}" if url_path.startswith("reports/") else url_path
-            report_id = full_url.rstrip("/").split("/")[-1]
-            md_path = extracted_dir / f"report_{report_id}.md"
+    #         full_url = f"https://hackerone.com/{url_path}" if url_path.startswith("reports/") else url_path
+    #         report_id = full_url.rstrip("/").split("/")[-1]
+    #         md_path = extracted_dir / f"report_{report_id}.md"
 
-            if md_path.exists():
-                # print(f"⏭️  Skipping {report_id} (already exists)")
-                continue
+    #         if md_path.exists():
+    #             # print(f"⏭️  Skipping {report_id} (already exists)")
+    #             continue
 
-            print(f"🔍 Processing {report_id}: {title}")
-            try:
-                summaries, timeline_items, right_text = fetch_hackerone_report(full_url)
-                save_markdown(report_id, summaries, timeline_items, right_text)
-            except Exception as e:
-                print(f"❌ Failed to process {report_id}: {e}")
+    #         print(f"🔍 Processing {report_id}: {title}")
+    #         try:
+    #             summaries, timeline_items, right_text = fetch_hackerone_report(full_url)
+    #             save_markdown(report_id, summaries, timeline_items, right_text)
+    #         except Exception as e:
+    #             print(f"❌ Failed to process {report_id}: {e}")
